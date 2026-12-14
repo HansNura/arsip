@@ -23,6 +23,7 @@
 /database/*.sqlite
 /database/*.sqlite-shm
 /database/*.sqlite-wal
+/materi
 Homestead.json
 Homestead.yaml
 Thumbs.db
