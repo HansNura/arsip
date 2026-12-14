@@ -12,6 +12,7 @@ use App\Models\Enrollment;
 use App\Models\Participant;
 use App\Models\Program;
 use App\Models\TrainingSession;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,11 @@ class TrainingController extends Controller
 
     public function storeProgram(Request $request): RedirectResponse
     {
-        Program::create($this->validateProgram($request));
+        $program = Program::create($this->validateProgram($request));
+
+        AuditLogger::record('CREATE_PROGRAM', $program, null, $program->only([
+            'kode_program', 'nama', 'nilai_min_lulus', 'is_active',
+        ]));
 
         return redirect()->route('admin.programs.index')->with('status', 'Program pelatihan berhasil ditambahkan.');
     }
@@ -46,7 +51,13 @@ class TrainingController extends Controller
 
     public function updateProgram(Request $request, Program $program): RedirectResponse
     {
+        $before = $program->only(['kode_program', 'nama', 'nilai_min_lulus', 'is_active']);
+
         $program->update($this->validateProgram($request, $program));
+
+        AuditLogger::record('UPDATE_PROGRAM', $program, $before, $program->fresh()->only([
+            'kode_program', 'nama', 'nilai_min_lulus', 'is_active',
+        ]));
 
         return redirect()->route('admin.programs.index')->with('status', 'Program pelatihan berhasil diperbarui.');
     }
@@ -60,6 +71,10 @@ class TrainingController extends Controller
         }
 
         $program->delete();
+
+        AuditLogger::record('ARCHIVE_PROGRAM', $program, null, $program->only([
+            'kode_program', 'nama', 'deleted_at',
+        ]));
 
         return redirect()->route('admin.programs.index')->with('status', 'Program pelatihan berhasil diarsipkan.');
     }
@@ -86,7 +101,11 @@ class TrainingController extends Controller
 
     public function storeBatch(Request $request): RedirectResponse
     {
-        Batch::create($this->validateBatch($request));
+        $batch = Batch::create($this->validateBatch($request));
+
+        AuditLogger::record('CREATE_BATCH', $batch, null, $batch->only([
+            'program_id', 'kode_batch', 'nama', 'tahun', 'status',
+        ]));
 
         return redirect()->route('admin.batches.index')->with('status', 'Angkatan berhasil ditambahkan.');
     }
@@ -102,7 +121,13 @@ class TrainingController extends Controller
 
     public function updateBatch(Request $request, Batch $batch): RedirectResponse
     {
+        $before = $batch->only(['program_id', 'kode_batch', 'nama', 'tahun', 'status']);
+
         $batch->update($this->validateBatch($request, $batch));
+
+        AuditLogger::record('UPDATE_BATCH', $batch, $before, $batch->fresh()->only([
+            'program_id', 'kode_batch', 'nama', 'tahun', 'status',
+        ]));
 
         return redirect()->route('admin.batches.index')->with('status', 'Angkatan berhasil diperbarui.');
     }
@@ -116,6 +141,10 @@ class TrainingController extends Controller
         }
 
         $batch->delete();
+
+        AuditLogger::record('ARCHIVE_BATCH', $batch, null, $batch->only([
+            'kode_batch', 'nama', 'deleted_at',
+        ]));
 
         return redirect()->route('admin.batches.index')->with('status', 'Angkatan berhasil diarsipkan.');
     }
@@ -159,7 +188,7 @@ class TrainingController extends Controller
             return back()->withErrors(['nik' => 'Kuota angkatan sudah terpenuhi.'])->withInput();
         }
 
-        DB::transaction(function () use ($participant, $data, $batch): void {
+        $enrollment = DB::transaction(function () use ($participant, $data, $batch): Enrollment {
             $participant ??= Participant::create([
                 'nik' => $data['nik'],
                 'nama_lengkap' => $data['nama_lengkap'],
@@ -171,12 +200,16 @@ class TrainingController extends Controller
                 $participant->restore();
             }
 
-            $batch->enrollments()->create([
+            return $batch->enrollments()->create([
                 'participant_id' => $participant->id,
                 'tanggal_daftar' => $data['tanggal_daftar'],
                 'status_pendaftaran' => $data['status_pendaftaran'],
             ]);
         });
+
+        AuditLogger::record('CREATE_ENROLLMENT', $enrollment, null, $enrollment->only([
+            'participant_id', 'batch_id', 'status_pendaftaran', 'tanggal_daftar',
+        ]));
 
         return back()->with('status', 'Pendaftaran peserta berhasil disimpan.');
     }
@@ -194,7 +227,11 @@ class TrainingController extends Controller
             'topik' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $batch->trainingSessions()->create($data);
+        $session = $batch->trainingSessions()->create($data);
+
+        AuditLogger::record('CREATE_SESSION', $session, null, $session->only([
+            'batch_id', 'pertemuan_ke', 'tanggal', 'topik',
+        ]));
 
         return back()->with('status', 'Pertemuan berhasil ditambahkan.');
     }
@@ -213,12 +250,15 @@ class TrainingController extends Controller
 
         abort_unless($enrollmentIds->count() === count($attendance), 422);
 
-        DB::transaction(function () use ($attendance, $enrollmentIds, $trainingSession, $request): void {
+        $saved = 0;
+        $deleted = 0;
+
+        DB::transaction(function () use ($attendance, $enrollmentIds, $trainingSession, $request, &$saved, &$deleted): void {
             foreach ($enrollmentIds as $enrollmentId) {
                 $status = $attendance[$enrollmentId] ?? null;
 
                 if ($status === null) {
-                    Attendance::where('enrollment_id', $enrollmentId)
+                    $deleted += Attendance::where('enrollment_id', $enrollmentId)
                         ->where('training_session_id', $trainingSession->id)
                         ->delete();
 
@@ -229,8 +269,17 @@ class TrainingController extends Controller
                     ['enrollment_id' => $enrollmentId, 'training_session_id' => $trainingSession->id],
                     ['status' => $status, 'dicatat_oleh' => $request->user()->id],
                 );
+
+                $saved++;
             }
         });
+
+        AuditLogger::record('UPDATE_ATTENDANCE', $trainingSession, null, [
+            'batch_id' => $batch->getKey(),
+            'pertemuan_ke' => $trainingSession->pertemuan_ke,
+            'saved' => $saved,
+            'deleted' => $deleted,
+        ]);
 
         return back()->with('status', 'Absensi berhasil disimpan.');
     }
@@ -244,12 +293,21 @@ class TrainingController extends Controller
         ]);
 
         $score = $data['nilai_akhir'] ?? null;
+        $before = $enrollment->only(['nilai_akhir', 'status_kelulusan']);
+
         $enrollment->update([
             'nilai_akhir' => $score,
             'status_kelulusan' => $score === null
                 ? GraduationStatus::BelumDinilai
                 : ($score >= $batch->program->nilai_min_lulus ? GraduationStatus::Lulus : GraduationStatus::TidakLulus),
         ]);
+
+        AuditLogger::record(
+            'UPDATE_SCORE',
+            $enrollment,
+            $before,
+            $enrollment->fresh()->only(['nilai_akhir', 'status_kelulusan']),
+        );
 
         return back()->with('status', 'Nilai peserta berhasil diperbarui.');
     }

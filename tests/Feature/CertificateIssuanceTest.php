@@ -143,6 +143,35 @@ class CertificateIssuanceTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_download_rejects_pdf_that_does_not_match_recorded_hash(): void
+    {
+        $user = User::factory()->create();
+        $batch = $this->makeBatch();
+        $enrollment = $this->makeEnrollment($batch, GraduationStatus::Lulus, '3201010101010009');
+        $template = $this->makeTemplate();
+
+        $certificate = Certificate::create([
+            'enrollment_id' => $enrollment->id,
+            'template_id' => $template->id,
+            'nomor_sertifikat' => 'PEL/2026/0010',
+            'qr_token' => str_repeat('c', 48),
+            'file_path' => 'certificates/2026/tampered.pdf',
+            'file_hash' => hash('sha256', 'original-content'),
+            'tanggal_terbit' => '2026-06-15',
+        ]);
+
+        Storage::disk('local')->put('certificates/2026/tampered.pdf', 'tampered-content');
+
+        $this->actingAs($user)
+            ->get(route('admin.certificates.download', $certificate))
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'HASH_MISMATCH',
+            'entity_id' => $certificate->id,
+        ]);
+    }
+
     public function test_guest_cannot_access_certificate_pages(): void
     {
         $this->get(route('admin.certificates.index'))->assertRedirect(route('login'));

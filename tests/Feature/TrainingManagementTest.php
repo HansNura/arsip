@@ -127,6 +127,12 @@ class TrainingManagementTest extends TestCase
             'nilai_akhir' => 85,
             'status_kelulusan' => GraduationStatus::Lulus->value,
         ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'CREATE_ENROLLMENT']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'UPDATE_ATTENDANCE']);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'UPDATE_SCORE',
+            'entity_id' => $enrollment->id,
+        ]);
     }
 
     public function test_participant_search_combines_nik_name_year_and_batch_filters(): void

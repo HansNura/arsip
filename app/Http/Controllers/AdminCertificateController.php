@@ -7,6 +7,7 @@ use App\Enums\GraduationStatus;
 use App\Models\Batch;
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Services\AuditLogger;
 use App\Services\CertificateIssuer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,6 +119,19 @@ class AdminCertificateController extends Controller
             404,
             'Berkas sertifikat tidak ditemukan.',
         );
+
+        $contents = (string) $disk->get($certificate->file_path);
+        $actualHash = hash('sha256', $contents);
+
+        if (! hash_equals((string) $certificate->file_hash, $actualHash)) {
+            AuditLogger::record('HASH_MISMATCH', $certificate, null, [
+                'file_path' => $certificate->file_path,
+                'expected_hash' => $certificate->file_hash,
+                'actual_hash' => $actualHash,
+            ]);
+
+            abort(409, 'Berkas sertifikat tidak cocok dengan hash yang tercatat.');
+        }
 
         $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $certificate->nomor_sertifikat);
 

@@ -18,6 +18,7 @@ final class AuditLogger
     ): void {
         $request = request();
         $userAgent = $request?->userAgent();
+        $requestId = $request?->header('X-Request-Id');
 
         AuditLog::create([
             'actor_user_id' => $actor?->getKey() ?? auth()->id(),
@@ -28,7 +29,7 @@ final class AuditLogger
             'after_data' => $after,
             'ip_address' => $request?->ip(),
             'user_agent' => $userAgent ? Str::limit($userAgent, 1000, '') : null,
-            'request_id' => $request?->header('X-Request-Id'),
+            'request_id' => $requestId !== null ? Str::limit($requestId, 64, '') : null,
             'created_at' => now(),
         ]);
     }
