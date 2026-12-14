@@ -2,6 +2,26 @@
 
 Dokumen ini adalah acuan kerja tim e-ARSIP. Tujuannya agar perubahan kode mudah direview, tidak saling menimpa, dan `main` selalu stabil.
 
+## 0. Mulai dari Sini (Salman)
+
+Baca berurutan sebelum menyentuh kode:
+
+1. `docs/audit-kesesuaian-tugas.md` — apa yang dinilai (FR-01..FR-06), status tiap FR, dan temuan audit.
+2. `docs/rencana-implementasi-tugas.md` — pembagian tugas dan langkah minimal yang sesuai tugas.
+3. `docs/prd/PRD_e-ARSIP.md` — perilaku aplikasi; Lampiran C memetakan FR tugas ke KF.
+4. `README.md` — cara menjalankan aplikasi.
+
+**Lingkup tugas saat ini: hanya FR-01 sampai FR-06.** Jangan menambah fitur yang tidak
+menunjuk salah satu FR tersebut. Rencana 9 tahap di `docs/rencana-implementasi-materi.md`
+berstatus **Superseded untuk lingkup tugas** — jangan dikerjakan untuk penilaian.
+
+**Tugas Salman saat ini:**
+
+- **Tahap A** — kumpulkan bukti FR-01, FR-03, FR-05, FR-06 (test + tangkapan layar).
+- **Tahap D** — jalankan 12 skenario UAT dan tulis `docs/bukti-tugas.md`.
+
+Detail langkah dan kriteria terima ada di `docs/rencana-implementasi-tugas.md`.
+
 ## 1. Prinsip Utama
 
 1. `main` adalah branch stabil. **Jangan push langsung ke `main`.**
@@ -11,6 +31,8 @@ Dokumen ini adalah acuan kerja tim e-ARSIP. Tujuannya agar perubahan kode mudah 
 5. Perubahan kecil lebih mudah direview daripada PR besar.
 6. Jangan commit `.env`, database SQLite, `vendor`, `node_modules`, atau berkas build.
 7. Jangan mengedit migrasi yang sudah pernah dijalankan.
+8. Jangan menambah tabel, route, atau fitur yang tidak menunjuk FR-01..FR-06 pada dokumen tugas.
+9. Setiap perubahan perilaku wajib memperbarui dokumen terkait di `docs/prd/`.
 
 ## 2. Setup Awal untuk Anggota Baru
 
@@ -40,6 +62,11 @@ Buka `http://localhost:8000`.
 ```powershell
 New-Item database/database.sqlite -ItemType File -Force
 ```
+
+> **Penting:** `php artisan test` memerlukan `.env` yang berisi `APP_KEY`. Jika muncul
+> `MissingAppKeyException`, jalankan `cp .env.example .env` lalu `php artisan key:generate`.
+> File `database/database.sqlite` juga harus ada sebelum `php artisan migrate`.
+> `.env` dan database **tidak boleh** di-commit.
 
 Akun demo lokal:
 
@@ -154,8 +181,9 @@ docs(erd): perbarui relasi certificate_reissues
   php artisan migrate
   ```
 - Jika mengubah skema, perbarui juga:
-  - `docs/erd.md`
-  - `docs/erd.dbml`
+  - `docs/prd/DATABASE_DESIGN_ERD.md` — kamus data dan DDL.
+  - `docs/prd/PRD_e-ARSIP.md` — bila perilaku atau status berubah.
+  - `docs/erd.md` dan `docs/erd.dbml` — draf lama; sinkronkan bila masih dipakai.
 - Koordinasikan perubahan tabel dengan rekan tim sebelum merge.
 - Untuk reset lokal:
   ```bash
@@ -246,21 +274,67 @@ composer test       # menjalankan test
 | `Your branch is behind` | `git pull origin main` lalu merge ke branch fitur |
 | Konflik merge | Selesaikan manual, test, lalu commit |
 | `Permission denied (publickey)` | Pastikan sudah menerima undangan dan SSH key terdaftar |
+| `MissingAppKeyException` | `.env` belum ada atau `APP_KEY` kosong: `cp .env.example .env` lalu `php artisan key:generate` |
+| `Database file at path ... does not exist` | Buat `database/database.sqlite`, lalu `php artisan migrate` |
+| Semua test gagal serentak | Biasanya `.env`/`APP_KEY` hilang, bukan bug kode. Cek pesan `MissingAppKeyException` |
 | Test gagal | Jalankan `composer ci`, baca pesan error, perbaiki sebelum push |
 
-## 11. Peran Tim
+## 11. Peran dan Pembagian Tugas
 
-| Anggota | Fokus utama |
-| --- | --- |
-| Helgi Nur Allamsyah | Core, autentikasi, sertifikasi, deployment |
-| Salman Alfaridzi | Data peserta, pencarian, pelaporan, retensi, verifikasi publik |
+| Anggota | Fokus tetap | Tugas pada tahap ini |
+| --- | --- | --- |
+| **Helgi Nur Allamsyah (Hans)** | Core, autentikasi, sertifikasi, migrasi, service domain, deployment | **Tahap B** (FR-04) selesai; review semua UI Salman |
+| **Salman Alfaridzi** | Data peserta, pencarian, pelaporan, retensi, verifikasi publik, dokumentasi | **Tahap A** (bukti FR-01/03/05/06) dan **Tahap D** (UAT + `docs/bukti-tugas.md`) |
+
+**Aturan review silang:**
+
+- Hans mereview setiap PR yang mengubah Blade/UI.
+- Salman mereview setiap PR yang mengubah migration, model, atau service.
+- PR yang menyentuh otorisasi direview berdua.
 
 Semua anggota tetap boleh mengerjakan tiket lain selama dikoordinasikan.
 
 ## 12. Referensi Internal
 
-- `README.md` — cara menjalankan aplikasi.
-- `docs/erd.md` — ERD dan aturan data.
-- `docs/laporan-adpl.md` — laporan analisa dan desain.
+**Wajib dibaca untuk tugas:**
+
+- `docs/audit-kesesuaian-tugas.md` — audit FR-01..FR-06 dan keputusan yang sudah diambil.
+- `docs/rencana-implementasi-tugas.md` — rencana minimal, pembagian tugas, checklist rilis.
+- `docs/prd/README.md` — indeks spesifikasi (PRD, use case, data, deployment).
+- `docs/prd/PRD_e-ARSIP.md` — perilaku aplikasi; Lampiran C memetakan FR tugas ke KF.
+
+**Referensi pendukung:**
+
+- `README.md` — cara menjalankan aplikasi dan daftar halaman.
+- `docs/analisis-materi-5-8.md` — teori kearsipan; **bukan** daftar pekerjaan.
+- `docs/uat.md` — skenario UAT dan checklist keamanan.
+- `docs/laporan-adpl.md` — draft laporan analisa dan desain.
+- `docs/tutor-salman.md` — tutorial Git langkah demi langkah.
 - `Rencana Kerja Tim Projek.xlsx` — backlog dan roadmap.
-- `docs/tutor-salman.md` — tutorial langkah demi langkah untuk anggota baru.
+
+**Jangan dijadikan acuan pekerjaan tugas:**
+
+- `docs/rencana-implementasi-materi.md` — berstatus *Superseded untuk lingkup tugas*; hanya backlog pengembangan.
+
+## 13. Checklist Salman per Sesi
+
+Jalankan berurutan sebelum dan sesudah bekerja:
+
+- [ ] `git switch main` lalu `git pull origin main`.
+- [ ] `composer install` bila `vendor/` belum ada.
+- [ ] `cp .env.example .env` + `php artisan key:generate` bila `.env` belum ada.
+- [ ] Pastikan `database/database.sqlite` ada, lalu `php artisan migrate`.
+- [ ] `php artisan test` — harus **96 test lulus**. Jika semua gagal, cek `.env`/`APP_KEY`.
+- [ ] Buat branch: `docs/bukti-tugas` atau `test/uat-fr-01-06`.
+- [ ] Kerjakan **satu tahap** saja (A atau D), jangan campur.
+- [ ] Setelah selesai: `composer ci` dan `npm run build`.
+- [ ] Commit dengan Conventional Commits, push, lalu buat PR.
+- [ ] Isi PR: FR yang dibuktikan, langkah uji, dan tangkapan layar.
+
+**Aturan penting untuk Salman:**
+
+1. Jangan mengubah test lama agar kode lolos. Perbaiki kode atau diskusikan dulu.
+2. Jangan menambah tabel/route baru tanpa FR yang menunjuk.
+3. Setiap tangkapan layar gunakan data dummy, bukan data pribadi nyata.
+4. Kalau ragu apakah sebuah pekerjaan masih dalam lingkup, baca
+   `docs/audit-kesesuaian-tugas.md` §4 lebih dulu.
