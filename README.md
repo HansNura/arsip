@@ -4,6 +4,10 @@ Sistem arsip sertifikat pelatihan: pengelolaan peserta dan angkatan, penerbitan 
 
 Fondasi aplikasi sudah siap untuk pengembangan modul berikutnya.
 
+> **Spesifikasi lengkap:** PRD, use case, diagram aktivitas, desain data, dan panduan deployment
+> ada di [`docs/prd/`](docs/prd/README.md). Dokumen di folder itu adalah acuan pengembangan;
+> README ini hanya menjelaskan cara menjalankan aplikasi.
+
 ## Stack
 
 - Laravel 12 (PHP 8.2+)
@@ -132,7 +136,7 @@ Contoh respons:
 - Verifikasi publik hanya membaca view `v_public_certificate` (tanpa NIK, alamat, atau email).
 - QR code memakai `qr_token` acak, bukan nomor sertifikat; halaman verifikasi tetap hanya menampilkan kolom aman.
 - PDF sertifikat disimpan di disk privat dan hanya dapat diunduh lewat route terautentikasi.
-- Tanda tangan pada PDF berupa **gambar** (bukan tanda tangan kriptografis/PKI); keaslian dijaga `file_hash` SHA-256 dan token verifikasi.
+- Tanda tangan pada PDF berupa **gambar** (bukan tanda tangan kriptografis/PKI); keaslian dijaga `file_hash` SHA-256 (diverifikasi saat unduh) dan token verifikasi.
 - Log verifikasi disimpan di `verification_logs`.
 - Ekspor laporan, perubahan kebijakan retensi, dan proses pengarsipan dicatat di `audit_logs`.
 - Reissue memakai pemisahan tugas: staf mengajukan/memproses, admin menyetujui/menolak, dan penyetuju tidak boleh sama dengan pengaju. Semua transisi dicatat di `audit_logs`.
@@ -154,7 +158,12 @@ database/
   migrations/            Skema sesuai docs/erd.md
   seeders/               UserSeeder, DemoDataSeeder
 docs/
-  erd.md                 ERD, kamus data, aturan bisnis
+  prd/                   Spesifikasi: PRD, use case, aktivitas, data, deployment
+  analisis-materi-5-8.md Pemetaan materi kearsipan Part 5-8 ke fitur aplikasi
+  rencana-implementasi-materi.md Backlog pengembangan (di luar lingkup tugas)
+  audit-kesesuaian-tugas.md Audit FR-01..FR-06 terhadap kode
+  rencana-implementasi-tugas.md Rencana minimal sesuai dokumen tugas
+  erd.md                 ERD, kamus data, aturan bisnis (draf awal)
   erd.dbml               ERD untuk dbdiagram.io
   laporan-adpl.md        Draft laporan ADPL sesuai format kampus
   uat.md                 Skenario UAT dan checklist keamanan
