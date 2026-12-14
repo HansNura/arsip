@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BatchStatus;
+use App\Enums\EnrollmentStatus;
+use App\Enums\GraduationStatus;
+use App\Models\Batch;
+use App\Models\Enrollment;
 use App\Models\Participant;
 use App\Models\RetentionPolicy;
 use App\Models\User;
@@ -30,6 +35,105 @@ class AlumniRetentionTest extends TestCase
         $participant = Participant::findOrFail($certificate->enrollment->participant_id);
         $this->assertNotNull($participant->archived_at);
         $this->assertSame('cold', $participant->storage_tier);
+    }
+
+    public function test_participant_who_withdrew_is_archived_after_retention(): void
+    {
+        $certificate = $this->createCertificateData();
+        $certificate->enrollment->update([
+            'status_pendaftaran' => EnrollmentStatus::MengundurkanDiri,
+            'status_kelulusan' => GraduationStatus::BelumDinilai,
+        ]);
+        $certificate->enrollment->batch->update([
+            'tanggal_selesai' => now()->subYears(6)->toDateString(),
+        ]);
+        RetentionPolicy::query()->where('entity_type', 'participants')->update([
+            'retention_years' => 5,
+            'action' => 'cold_storage',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('retention:archive-alumni')->assertExitCode(0);
+
+        $participant = Participant::findOrFail($certificate->enrollment->participant_id);
+        $this->assertNotNull($participant->archived_at);
+        $this->assertSame('cold', $participant->storage_tier);
+    }
+
+    public function test_cancelled_participant_is_archived_after_retention(): void
+    {
+        $certificate = $this->createCertificateData();
+        $certificate->enrollment->update([
+            'status_pendaftaran' => EnrollmentStatus::Dibatalkan,
+            'status_kelulusan' => GraduationStatus::BelumDinilai,
+        ]);
+        $certificate->enrollment->batch->update([
+            'tanggal_selesai' => now()->subYears(6)->toDateString(),
+        ]);
+        RetentionPolicy::query()->where('entity_type', 'participants')->update([
+            'retention_years' => 5,
+            'action' => 'arsipkan',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('retention:archive-alumni')->assertExitCode(0);
+
+        $this->assertNotNull(Participant::findOrFail($certificate->enrollment->participant_id)->archived_at);
+    }
+
+    public function test_participant_who_failed_is_treated_as_usual_and_not_archived(): void
+    {
+        $certificate = $this->createCertificateData();
+        $certificate->enrollment->update([
+            'status_pendaftaran' => EnrollmentStatus::Selesai,
+            'status_kelulusan' => GraduationStatus::TidakLulus,
+        ]);
+        $certificate->enrollment->batch->update([
+            'tanggal_selesai' => now()->subYears(6)->toDateString(),
+        ]);
+        RetentionPolicy::query()->where('entity_type', 'participants')->update([
+            'retention_years' => 5,
+            'action' => 'cold_storage',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('retention:archive-alumni')->assertExitCode(0);
+
+        $this->assertNull(Participant::findOrFail($certificate->enrollment->participant_id)->archived_at);
+    }
+
+    public function test_participant_with_active_enrollment_is_not_archived(): void
+    {
+        $certificate = $this->createCertificateData();
+        $certificate->enrollment->batch->update([
+            'tanggal_selesai' => now()->subYears(6)->toDateString(),
+        ]);
+
+        $activeBatch = Batch::create([
+            'program_id' => $certificate->enrollment->batch->program_id,
+            'kode_batch' => '2026-02',
+            'nama' => 'Angkatan Berjalan',
+            'tahun' => 2026,
+            'status' => BatchStatus::Berjalan,
+        ]);
+
+        Enrollment::create([
+            'participant_id' => $certificate->enrollment->participant_id,
+            'batch_id' => $activeBatch->id,
+            'status_pendaftaran' => EnrollmentStatus::Aktif,
+            'status_kelulusan' => GraduationStatus::BelumDinilai,
+            'tanggal_daftar' => now()->toDateString(),
+        ]);
+
+        RetentionPolicy::query()->where('entity_type', 'participants')->update([
+            'retention_years' => 5,
+            'action' => 'cold_storage',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('retention:archive-alumni')->assertExitCode(0);
+
+        $this->assertNull(Participant::findOrFail($certificate->enrollment->participant_id)->archived_at);
     }
 
     public function test_soft_deleted_alumni_can_be_restored_by_an_admin(): void

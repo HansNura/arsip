@@ -13,7 +13,7 @@ class ArchiveAlumni extends Command
 {
     protected $signature = 'retention:archive-alumni';
 
-    protected $description = 'Arsipkan atau soft-delete alumni yang melewati masa retensi aktif';
+    protected $description = 'Arsipkan atau soft-delete alumni yang sudah lulus atau tidak aktif dan melewati masa retensi';
 
     public function handle(): int
     {
@@ -64,16 +64,15 @@ class ArchiveAlumni extends Command
         return Participant::query()
             ->whereNull('archived_at')
             ->whereHas('enrollments', function ($query) use ($cutoff): void {
-                $query->where('status_pendaftaran', 'selesai')
-                    ->where('status_kelulusan', 'lulus')
-                    ->whereHas('batch', fn ($batch) => $batch->whereDate('tanggal_selesai', '<', $cutoff));
+                $query->where(function ($eligible): void {
+                    $eligible->where(function ($graduated): void {
+                        $graduated->where('status_pendaftaran', 'selesai')
+                            ->where('status_kelulusan', 'lulus');
+                    })->orWhereIn('status_pendaftaran', ['mengundurkan_diri', 'dibatalkan']);
+                })->whereHas('batch', fn ($batch) => $batch->whereDate('tanggal_selesai', '<', $cutoff));
             })
-            ->whereDoesntHave('enrollments', function ($query) use ($cutoff): void {
-                $query->where(function ($unfinished) use ($cutoff): void {
-                    $unfinished->where('status_pendaftaran', '!=', 'selesai')
-                        ->orWhere('status_kelulusan', '!=', 'lulus')
-                        ->orWhereDoesntHave('batch', fn ($batch) => $batch->whereDate('tanggal_selesai', '<', $cutoff));
-                });
+            ->whereDoesntHave('enrollments', function ($query): void {
+                $query->whereIn('status_pendaftaran', ['terdaftar', 'aktif']);
             });
     }
 }
